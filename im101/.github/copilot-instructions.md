@@ -1,39 +1,36 @@
 # Copilot instructions
 
-## Project shape
-- This is a Next.js 16 App Router + React 19 JavaScript application for an Amari's Scoops & Savors POS demo. Do not introduce TypeScript unless the task explicitly requires migration.
-- Route pages live in `app/<route>/page.js`; shared UI belongs in `components/`. The alias `@/*` maps to the project root (`jsconfig.json`).
-- Styling is Tailwind CSS 4 via `@import "tailwindcss"` in `app/globals.css`, plus long utility-class strings in pages. Global theme variables and Geist fonts are configured in `app/layout.js` and `app/globals.css`.
+## Architecture
+- This is a JavaScript-only Next.js 16 App Router app using React 19, Tailwind CSS 4, and no backend. Keep `page.js`/component files JavaScript; do not introduce TypeScript.
+- The active product is the **Amari's Scoops & Savors** POS/inventory demo. App routes are folders under `app/<route>/page.js`; shared UI intended for `components/` is mostly empty.
+- Import project-root modules with `@/*` (`jsconfig.json`), although most route files are currently self-contained and repeat UI/state code.
+- Global fonts/theme come from `app/layout.js` and `app/globals.css`; Tailwind is loaded with `@import "tailwindcss"`. Preserve the pale-green surfaces, blue primary actions, gray borders, compact text, and emoji branding.
 
-## Implemented routes and current status
-- Navigation uses `app/dashboard/page.js`: `/dashboard`, `/pos`, `/inventory`, `/receipt`, `/reports`, `/settings`.
-- Authentication UI is in `app/login/page.js` and `app/register/page.js`; only dashboard currently performs an auth check and sign-out.
-- `app/point of sale/page.js` is the substantial POS implementation. `app/pos/page.js` exists but is currently only a `confirmPayment` function fragment, not a complete page.
-- `app/reports/` and `app/settings/` are present but empty. `app/receipt/page.js` is a skeleton that loads receipts; its UI is unfinished.
-- Treat placeholders and “connection pending” text as intentionally discoverable, not as existing integrations.
+## Routes and implementation status
+- `app/dashboard/page.js` is the main implemented shell and navigation: Dashboard `/dashboard`, POS `/pos`, inventory `/inventory`, receipt `/receipt`, reports `/reports`, settings `/settings`.
+- `app/point of sale/page.js` contains the substantial POS UI/cart/payment implementation. `app/pos/page.js` is only a fragment; dashboard currently links to `/pos`, so resolve this route duplication before changing POS behavior.
+- `app/inventory/page.js` has functional local product/ingredient CRUD, filtering, and CSV export. Products and ingredients are React state only and are not persisted or shared with POS/dashboard.
+- `app/receipt/page.js` loads `amariReceipts` but is otherwise a skeleton. `app/reports/` and `app/settings/` are empty; `app/page.js` is still the create-next-app scaffold.
+- `components/Header.js` and `components/Sidebar.js` are empty; `components/ProductCard.js` and `components/ReceiptPreview.js` should be checked before reuse because they may also be scaffolds.
 
-## Data and state conventions
-- The app has no backend/API layer or database. Browser `localStorage` is the persistence boundary.
-- Use these existing keys: `amariUsers`, `amariCurrentUser`, and `amariReceipts`.
-- Parse stored arrays defensively and verify `Array.isArray(...)`; mirror the try/catch and console-error pattern used by login/dashboard/receipt code.
-- Authentication is demo-only: passwords are stored in `amariUsers` and `amariCurrentUser` is a JSON user object. Do not claim production security or add server auth casually.
-- Store receipts newest-first. The receipt shape used in POS code includes `id`, `date`, `items`, `subtotal`, `vat`, `total`, `payment`, and either `received/change` or `cashReceived/change` depending on the duplicate implementation; preserve consistent field names when unifying code.
-- Inventory is initially local React state (`initialProducts` and `initialIngredients` in `app/inventory/page.js`) and currently is not persisted or connected to POS/dashboard.
+## State, storage, and auth
+- Browser `localStorage` is the only persistence boundary. Existing keys are `amariUsers`, `amariCurrentUser`, and `amariReceipts`; do not silently add alternate key names.
+- Registration stores plaintext demo passwords and the cashier role in `amariUsers`; login stores a JSON user in `amariCurrentUser`. This is demo auth, not production authentication.
+- Dashboard validates `amariCurrentUser` and uses `router.replace("/login")` on missing/invalid sessions; sign-out removes that key and redirects. Other protected routes do not consistently perform this check.
+- Parse JSON defensively, prefer `Array.isArray(...)` fallbacks, and mirror the existing `try/catch` plus `console.error(...)` pattern from login/dashboard/receipt code.
+- Receipts should be stored newest-first as `[newReceipt, ...receiptList]`. Preserve the receipt shape: `id`, `date`, `items`, `subtotal`, `vat`, `total`, `payment`, plus `cashReceived`/`change` (or normalize duplicate `received` usage when editing).
+- POS currently computes total as cart price × quantity, VAT as `total / 1.12` base and `total - subtotal` VAT. Keep those calculations consistent when replacing or extending the POS.
 
-## UI and coding patterns
-- Interactive pages begin with `"use client"` and use React hooks. Route files are commonly large, self-contained implementations rather than thin wrappers.
-- Use `Link` for navigation and `useRouter().push/replace()` for post-action redirects. Preserve `router.replace("/login")` for failed auth checks.
-- Format pesos through small page-local helpers such as `money()` or `formatPeso()`; display the Philippine peso symbol `₱` and emoji icons as in existing screens.
-- Prefer responsive Tailwind utilities with the project palette: blue (`bg-blue-800`), pale green (`bg-[#f0f9f1]`), gray borders, and compact text sizes.
-- Reuse the existing modal/table/card patterns; components under `components/` are currently empty and must not be assumed to provide working abstractions.
+## Coding/UI conventions
+- Interactive route files begin with `"use client"`, use React hooks, and are often large self-contained implementations rather than thin wrappers.
+- Use `next/link` `<Link>` for navigation and `next/navigation` `useRouter()` for redirects. Preserve `router.replace("/login")` for invalid sessions.
+- Format currency with a page-local helper such as `money()`/`formatPeso()` and use `₱`, two decimals, and existing emoji product icons.
+- Use form `event.preventDefault()`, controlled inputs, functional state updates, `window.confirm(...)` for destructive inventory actions, and `window.print()` for receipt printing.
+- Match existing responsive Tailwind patterns: `md:`/`lg:` layouts, `max-md:hidden` sidebar labels, `bg-[#f0f9f1]` or `bg-[#f1faf1]` cards, and `bg-blue-800` selected actions.
 
 ## Developer workflows
-- Run `npm run dev` from `im101/` and open `http://localhost:3000`.
-- Use `npm run lint` for ESLint and `npm run build` for a production build. There is no test script or test suite configured.
-- Build/start use `npm run build` then `npm run start`; Next build output is ignored via `.gitignore` along with `node_modules`.
-- After browser-storage/auth changes, test manually in DevTools: clear or seed `amariUsers`, `amariCurrentUser`, and `amariReceipts`, then exercise login → POS → receipt/dashboard flow.
-
-## Before changing cross-page behavior
-- First resolve the `/pos` versus `/point of sale` duplication and choose one canonical route, since dashboard links to `/pos` while the complete implementation is under the latter.
-- Keep localStorage data shapes, auth redirects, and receipt calculations synchronized across dashboard, POS, and receipt pages.
-- Do not add external services/libraries until the data boundary is intentionally replaced; package dependencies currently only cover Next/React/Tailwind/ESLint.
+- From `im101/`, run `npm run dev` and open `http://localhost:3000`. `npm run lint` runs ESLint 9/Next; `npm run build` creates the production build; `npm run start` serves that build.
+- There is no test script or test suite. Build and lint are the only automated checks; verify browser behavior manually.
+- Manually seed DevTools local storage before cross-page tests: `amariUsers`, `amariCurrentUser`, and `amariReceipts`.
+- Exercise register → login → `/dashboard`, the POS flow, receipt persistence, sign-out, inventory CRUD/CSV export, and dashboard totals after storage changes.
+- Before cross-route changes, reconcile `/pos` versus `/point of sale` and ensure receipt creation writes `amariReceipts` in the canonical implementation.
